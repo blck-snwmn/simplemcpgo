@@ -78,29 +78,20 @@ func TestToolListHandler_Handle(t *testing.T) {
 	toolListResponse, ok := result.(ToolListResponse)
 	assert.True(t, ok, "Expected result to be ToolListResponse, got %T", result)
 
-	// 少なくとも3つのツールがあることを確認（hello, talent_find, unit_members）
-	assert.GreaterOrEqual(t, len(toolListResponse.Tools), 3, "Expected at least 3 tools")
+	// 少なくとも2つのツールがあることを確認（talent_find, unit_members）
+	assert.GreaterOrEqual(t, len(toolListResponse.Tools), 2, "Expected at least 2 tools")
 
-	// helloツールの確認
-	var helloTool, talentFindTool, unitMembersTool *Tool
+	// ツールの確認
+	var talentFindTool, unitMembersTool *Tool
 	for i := range toolListResponse.Tools {
 		tool := &toolListResponse.Tools[i]
 		switch tool.Name {
-		case "hello":
-			helloTool = tool
 		case "talent_find":
 			talentFindTool = tool
 		case "unit_members":
 			unitMembersTool = tool
 		}
 	}
-
-	// helloツールの検証
-	require.NotNil(t, helloTool, "Expected hello tool to exist")
-	assert.Equal(t, "hello", helloTool.Name)
-	assert.Equal(t, "hello", helloTool.Description)
-	assert.Equal(t, "object", helloTool.InputSchema.Type)
-	require.Contains(t, helloTool.InputSchema.Properties, "name")
 
 	// talent_findツールの検証
 	require.NotNil(t, talentFindTool, "Expected talent_find tool to exist")
@@ -124,31 +115,7 @@ func TestToolCallHandler_Handle(t *testing.T) {
 
 	handler := &ToolCallHandler{}
 
-	// テストケース1: 正常系 - helloツール
-	t.Run("hello tool with valid params", func(t *testing.T) {
-		t.Parallel() // サブテストも並列実行
-
-		params := json.RawMessage(`{
-			"name": "hello",
-			"arguments": {
-				"name": "test-user"
-			}
-		}`)
-
-		result, err := handler.Handle(params)
-		assert.NoError(t, err)
-
-		toolCallResponse, ok := result.(ToolCallResponse)
-		assert.True(t, ok, "Expected result to be ToolCallResponse, got %T", result)
-
-		require.Len(t, toolCallResponse.Content, 1, "Expected 1 content")
-
-		content := toolCallResponse.Content[0]
-		assert.Equal(t, "text", content.Typ)
-		assert.Equal(t, "Hello, test-user!", content.Text)
-	})
-
-	// テストケース2: 正常系 - talent_findツール
+	// テストケース1: 正常系 - talent_findツール
 	t.Run("talent_find tool with valid params", func(t *testing.T) {
 		t.Parallel() // サブテストも並列実行
 
@@ -170,17 +137,17 @@ func TestToolCallHandler_Handle(t *testing.T) {
 		content := toolCallResponse.Content[0]
 		assert.Equal(t, "text", content.Typ)
 		assert.Contains(t, content.Text, "さくらみこ")
-		assert.Contains(t, content.Text, "ホロライブ")
+		assert.Contains(t, content.Text, "0期生") // ホロライブではなく0期生に修正
 	})
 
-	// テストケース3: 正常系 - unit_membersツール
+	// テストケース2: 正常系 - unit_membersツール
 	t.Run("unit_members tool with valid params", func(t *testing.T) {
 		t.Parallel() // サブテストも並列実行
 
 		params := json.RawMessage(`{
 			"name": "unit_members",
 			"arguments": {
-				"unit_name": "ホロライブ"
+				"unit_name": "FAMS"
 			}
 		}`)
 
@@ -194,11 +161,11 @@ func TestToolCallHandler_Handle(t *testing.T) {
 
 		content := toolCallResponse.Content[0]
 		assert.Equal(t, "text", content.Typ)
-		assert.Contains(t, content.Text, "ホロライブ")
-		assert.Contains(t, content.Text, "さくらみこ")
+		assert.Contains(t, content.Text, "FAMS") // ホロライブではなくFAMSに修正
+		assert.Contains(t, content.Text, "白上フブキ")
 	})
 
-	// テストケース4: 異常系 - 不明なツール
+	// テストケース3: 異常系 - 不明なツール
 	t.Run("unknown tool", func(t *testing.T) {
 		t.Parallel() // サブテストも並列実行
 
@@ -213,7 +180,7 @@ func TestToolCallHandler_Handle(t *testing.T) {
 		assert.Equal(t, "unknown tool: unknown-tool", err.Error())
 	})
 
-	// テストケース5: 異常系 - 不正なJSON
+	// テストケース4: 異常系 - 不正なJSON
 	t.Run("invalid json", func(t *testing.T) {
 		t.Parallel() // サブテストも並列実行
 

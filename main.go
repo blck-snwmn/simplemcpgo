@@ -168,19 +168,6 @@ func (h *ToolListHandler) Handle(params json.RawMessage) (interface{}, error) {
 	return ToolListResponse{
 		Tools: []Tool{
 			{
-				Name:        "hello",
-				Description: "hello",
-				InputSchema: ToolInputSchema{
-					Type: "object",
-					Properties: map[string]ToolInputSchemaProperty{
-						"name": {
-							Type:        "string",
-							Description: "name",
-						},
-					},
-				},
-			},
-			{
 				Name:        "talent_find",
 				Description: "タレント名から個人情報を取得する",
 				InputSchema: ToolInputSchema{
@@ -225,16 +212,6 @@ func (h *ToolCallHandler) Handle(params json.RawMessage) (interface{}, error) {
 
 	name, args := toolCallParams.Name, toolCallParams.Arguments
 	switch name {
-	case "hello":
-		result := fmt.Sprintf("Hello, %s!", args["name"])
-		return ToolCallResponse{
-			Content: []TextContent{
-				{
-					Typ:  "text",
-					Text: result,
-				},
-			},
-		}, nil
 	case "talent_find":
 		talentName, ok := args["name"].(string)
 		if !ok {
