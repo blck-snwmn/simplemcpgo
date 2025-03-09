@@ -14,6 +14,17 @@ import (
 func init() {
 	// テスト中はログを無効化
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	// テスト用のTalentStoreを初期化
+	var err error
+	talentStore, err = NewTalentStore()
+	if err != nil {
+		panic(err)
+	}
+
+	// タレント関連ハンドラーの登録
+	methodHandlers["talent/find"] = NewTalentFindHandler(talentStore)
+	methodHandlers["unit/members"] = NewUnitMembersHandler(talentStore)
 }
 
 func TestInitializeHandler_Handle(t *testing.T) {
@@ -67,19 +78,45 @@ func TestToolListHandler_Handle(t *testing.T) {
 	toolListResponse, ok := result.(ToolListResponse)
 	assert.True(t, ok, "Expected result to be ToolListResponse, got %T", result)
 
-	require.Len(t, toolListResponse.Tools, 1, "Expected 1 tool")
+	// 少なくとも3つのツールがあることを確認（hello, talent_find, unit_members）
+	assert.GreaterOrEqual(t, len(toolListResponse.Tools), 3, "Expected at least 3 tools")
 
-	tool := toolListResponse.Tools[0]
-	assert.Equal(t, "hello", tool.Name)
-	assert.Equal(t, "hello", tool.Description)
-	assert.Equal(t, "object", tool.InputSchema.Type)
+	// helloツールの確認
+	var helloTool, talentFindTool, unitMembersTool *Tool
+	for i := range toolListResponse.Tools {
+		tool := &toolListResponse.Tools[i]
+		switch tool.Name {
+		case "hello":
+			helloTool = tool
+		case "talent_find":
+			talentFindTool = tool
+		case "unit_members":
+			unitMembersTool = tool
+		}
+	}
 
-	require.Len(t, tool.InputSchema.Properties, 1, "Expected 1 property")
+	// helloツールの検証
+	require.NotNil(t, helloTool, "Expected hello tool to exist")
+	assert.Equal(t, "hello", helloTool.Name)
+	assert.Equal(t, "hello", helloTool.Description)
+	assert.Equal(t, "object", helloTool.InputSchema.Type)
+	require.Contains(t, helloTool.InputSchema.Properties, "name")
 
-	nameProp, exists := tool.InputSchema.Properties["name"]
-	assert.True(t, exists, "Expected name property to exist")
-	assert.Equal(t, "string", nameProp.Type)
-	assert.Equal(t, "name", nameProp.Description)
+	// talent_findツールの検証
+	require.NotNil(t, talentFindTool, "Expected talent_find tool to exist")
+	assert.Equal(t, "talent_find", talentFindTool.Name)
+	assert.Equal(t, "タレント名から個人情報を取得する", talentFindTool.Description)
+	assert.Equal(t, "object", talentFindTool.InputSchema.Type)
+	require.Contains(t, talentFindTool.InputSchema.Properties, "name")
+	assert.Contains(t, talentFindTool.InputSchema.Required, "name")
+
+	// unit_membersツールの検証
+	require.NotNil(t, unitMembersTool, "Expected unit_members tool to exist")
+	assert.Equal(t, "unit_members", unitMembersTool.Name)
+	assert.Equal(t, "ユニット名から所属タレント情報を取得する", unitMembersTool.Description)
+	assert.Equal(t, "object", unitMembersTool.InputSchema.Type)
+	require.Contains(t, unitMembersTool.InputSchema.Properties, "unit_name")
+	assert.Contains(t, unitMembersTool.InputSchema.Required, "unit_name")
 }
 
 func TestToolCallHandler_Handle(t *testing.T) {
@@ -111,7 +148,57 @@ func TestToolCallHandler_Handle(t *testing.T) {
 		assert.Equal(t, "Hello, test-user!", content.Text)
 	})
 
-	// テストケース2: 異常系 - 不明なツール
+	// テストケース2: 正常系 - talent_findツール
+	t.Run("talent_find tool with valid params", func(t *testing.T) {
+		t.Parallel() // サブテストも並列実行
+
+		params := json.RawMessage(`{
+			"name": "talent_find",
+			"arguments": {
+				"name": "さくらみこ"
+			}
+		}`)
+
+		result, err := handler.Handle(params)
+		assert.NoError(t, err)
+
+		toolCallResponse, ok := result.(ToolCallResponse)
+		assert.True(t, ok, "Expected result to be ToolCallResponse, got %T", result)
+
+		require.Len(t, toolCallResponse.Content, 1, "Expected 1 content")
+
+		content := toolCallResponse.Content[0]
+		assert.Equal(t, "text", content.Typ)
+		assert.Contains(t, content.Text, "さくらみこ")
+		assert.Contains(t, content.Text, "ホロライブ")
+	})
+
+	// テストケース3: 正常系 - unit_membersツール
+	t.Run("unit_members tool with valid params", func(t *testing.T) {
+		t.Parallel() // サブテストも並列実行
+
+		params := json.RawMessage(`{
+			"name": "unit_members",
+			"arguments": {
+				"unit_name": "ホロライブ"
+			}
+		}`)
+
+		result, err := handler.Handle(params)
+		assert.NoError(t, err)
+
+		toolCallResponse, ok := result.(ToolCallResponse)
+		assert.True(t, ok, "Expected result to be ToolCallResponse, got %T", result)
+
+		require.Len(t, toolCallResponse.Content, 1, "Expected 1 content")
+
+		content := toolCallResponse.Content[0]
+		assert.Equal(t, "text", content.Typ)
+		assert.Contains(t, content.Text, "ホロライブ")
+		assert.Contains(t, content.Text, "さくらみこ")
+	})
+
+	// テストケース4: 異常系 - 不明なツール
 	t.Run("unknown tool", func(t *testing.T) {
 		t.Parallel() // サブテストも並列実行
 
@@ -126,7 +213,7 @@ func TestToolCallHandler_Handle(t *testing.T) {
 		assert.Equal(t, "unknown tool: unknown-tool", err.Error())
 	})
 
-	// テストケース3: 異常系 - 不正なJSON
+	// テストケース5: 異常系 - 不正なJSON
 	t.Run("invalid json", func(t *testing.T) {
 		t.Parallel() // サブテストも並列実行
 

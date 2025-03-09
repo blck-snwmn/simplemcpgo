@@ -12,6 +12,9 @@ type MethodHandler interface {
 	Handle(params json.RawMessage) (interface{}, error)
 }
 
+// グローバルなTalentStoreインスタンス
+var talentStore *TalentStore
+
 // ハンドラーマップ
 var methodHandlers = map[string]MethodHandler{
 	"initialize":                &InitializeHandler{},
@@ -24,6 +27,18 @@ func main() {
 	// Setup slog with file handler
 	setupLogger()
 	slog.Info("Starting server")
+
+	// TalentStoreの初期化
+	var err error
+	talentStore, err = NewTalentStore()
+	if err != nil {
+		slog.Error("Failed to initialize talent store", "error", err)
+		os.Exit(1)
+	}
+
+	// タレント関連ハンドラーの登録
+	methodHandlers["talent/find"] = NewTalentFindHandler(talentStore)
+	methodHandlers["unit/members"] = NewUnitMembersHandler(talentStore)
 
 	// メインループ
 	processRequests()
@@ -165,6 +180,34 @@ func (h *ToolListHandler) Handle(params json.RawMessage) (interface{}, error) {
 					},
 				},
 			},
+			{
+				Name:        "talent_find",
+				Description: "タレント名から個人情報を取得する",
+				InputSchema: ToolInputSchema{
+					Type: "object",
+					Properties: map[string]ToolInputSchemaProperty{
+						"name": {
+							Type:        "string",
+							Description: "タレントの名前",
+						},
+					},
+					Required: []string{"name"},
+				},
+			},
+			{
+				Name:        "unit_members",
+				Description: "ユニット名から所属タレント情報を取得する",
+				InputSchema: ToolInputSchema{
+					Type: "object",
+					Properties: map[string]ToolInputSchemaProperty{
+						"unit_name": {
+							Type:        "string",
+							Description: "ユニットの名前",
+						},
+					},
+					Required: []string{"unit_name"},
+				},
+			},
 		},
 	}, nil
 }
@@ -184,6 +227,51 @@ func (h *ToolCallHandler) Handle(params json.RawMessage) (interface{}, error) {
 	switch name {
 	case "hello":
 		result := fmt.Sprintf("Hello, %s!", args["name"])
+		return ToolCallResponse{
+			Content: []TextContent{
+				{
+					Typ:  "text",
+					Text: result,
+				},
+			},
+		}, nil
+	case "talent_find":
+		talentName, ok := args["name"].(string)
+		if !ok {
+			return nil, fmt.Errorf("invalid name parameter")
+		}
+
+		talent, err := talentStore.FindTalentByName(talentName)
+		if err != nil {
+			return nil, err
+		}
+
+		result := fmt.Sprintf("タレント情報: 名前=%s, グループ=%s", talent.Name, talent.Group)
+		return ToolCallResponse{
+			Content: []TextContent{
+				{
+					Typ:  "text",
+					Text: result,
+				},
+			},
+		}, nil
+	case "unit_members":
+		unitName, ok := args["unit_name"].(string)
+		if !ok {
+			return nil, fmt.Errorf("invalid unit_name parameter")
+		}
+
+		talents, err := talentStore.FindTalentsByUnit(unitName)
+		if err != nil {
+			return nil, err
+		}
+
+		var result string
+		result = fmt.Sprintf("ユニット「%s」の所属タレント:\n", unitName)
+		for i, talent := range talents {
+			result += fmt.Sprintf("%d. %s (グループ: %s)\n", i+1, talent.Name, talent.Group)
+		}
+
 		return ToolCallResponse{
 			Content: []TextContent{
 				{
