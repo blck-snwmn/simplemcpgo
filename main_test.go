@@ -10,27 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// テスト用のセットアップとクリーンアップを行うヘルパー関数
-func setupTest(t *testing.T) func() {
-	t.Helper()
-
-	// 元のロガーを保存
-	originalHandler := slog.Default().Handler()
-
+// テストパッケージの初期化時にログを無効化
+func init() {
 	// テスト中はログを無効化
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
-
-	// クリーンアップ関数を返す
-	return func() {
-		// 元のロガーに戻す
-		slog.SetDefault(slog.New(originalHandler))
-	}
 }
 
 func TestInitializeHandler_Handle(t *testing.T) {
-	// テスト用のセットアップとクリーンアップ
-	cleanup := setupTest(t)
-	defer cleanup()
+	t.Parallel() // 並列実行を有効化
 
 	handler := &InitializeHandler{}
 	params := json.RawMessage(`{
@@ -58,9 +45,7 @@ func TestInitializeHandler_Handle(t *testing.T) {
 }
 
 func TestInitializedNotificationHandler_Handle(t *testing.T) {
-	// テスト用のセットアップとクリーンアップ
-	cleanup := setupTest(t)
-	defer cleanup()
+	t.Parallel() // 並列実行を有効化
 
 	handler := &InitializedNotificationHandler{}
 	params := json.RawMessage(`{}`)
@@ -71,9 +56,7 @@ func TestInitializedNotificationHandler_Handle(t *testing.T) {
 }
 
 func TestToolListHandler_Handle(t *testing.T) {
-	// テスト用のセットアップとクリーンアップ
-	cleanup := setupTest(t)
-	defer cleanup()
+	t.Parallel() // 並列実行を有効化
 
 	handler := &ToolListHandler{}
 	params := json.RawMessage(`{}`)
@@ -100,14 +83,14 @@ func TestToolListHandler_Handle(t *testing.T) {
 }
 
 func TestToolCallHandler_Handle(t *testing.T) {
-	// テスト用のセットアップとクリーンアップ
-	cleanup := setupTest(t)
-	defer cleanup()
+	t.Parallel() // 並列実行を有効化
 
 	handler := &ToolCallHandler{}
 
 	// テストケース1: 正常系 - helloツール
 	t.Run("hello tool with valid params", func(t *testing.T) {
+		t.Parallel() // サブテストも並列実行
+
 		params := json.RawMessage(`{
 			"name": "hello",
 			"arguments": {
@@ -130,6 +113,8 @@ func TestToolCallHandler_Handle(t *testing.T) {
 
 	// テストケース2: 異常系 - 不明なツール
 	t.Run("unknown tool", func(t *testing.T) {
+		t.Parallel() // サブテストも並列実行
+
 		params := json.RawMessage(`{
 			"name": "unknown-tool",
 			"arguments": {}
@@ -143,6 +128,8 @@ func TestToolCallHandler_Handle(t *testing.T) {
 
 	// テストケース3: 異常系 - 不正なJSON
 	t.Run("invalid json", func(t *testing.T) {
+		t.Parallel() // サブテストも並列実行
+
 		params := json.RawMessage(`{invalid json`)
 
 		result, err := handler.Handle(params)
@@ -152,12 +139,12 @@ func TestToolCallHandler_Handle(t *testing.T) {
 }
 
 func TestHandleRequest(t *testing.T) {
-	// テスト用のセットアップとクリーンアップ
-	cleanup := setupTest(t)
-	defer cleanup()
+	t.Parallel() // 並列実行を有効化
 
 	// テストケース1: 正常系 - initialize
 	t.Run("initialize method", func(t *testing.T) {
+		t.Parallel() // サブテストも並列実行
+
 		req := JSONRPCRequest{
 			JSONRPC: "2.0",
 			ID:      1,
@@ -176,6 +163,8 @@ func TestHandleRequest(t *testing.T) {
 
 	// テストケース2: 正常系 - notifications/initialized (レスポンスなし)
 	t.Run("initialized notification", func(t *testing.T) {
+		t.Parallel() // サブテストも並列実行
+
 		req := JSONRPCRequest{
 			JSONRPC: "2.0",
 			ID:      2,
@@ -193,6 +182,8 @@ func TestHandleRequest(t *testing.T) {
 
 	// テストケース3: 異常系 - 不明なメソッド
 	t.Run("unknown method", func(t *testing.T) {
+		t.Parallel() // サブテストも並列実行
+
 		req := JSONRPCRequest{
 			JSONRPC: "2.0",
 			ID:      3,
@@ -213,9 +204,7 @@ func TestHandleRequest(t *testing.T) {
 }
 
 func TestCreateErrorResponse(t *testing.T) {
-	// テスト用のセットアップとクリーンアップ
-	cleanup := setupTest(t)
-	defer cleanup()
+	t.Parallel() // 並列実行を有効化
 
 	resp := createErrorResponse(1, 100, "Test error", "error data")
 
