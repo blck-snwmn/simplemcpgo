@@ -12,6 +12,8 @@ import (
 
 // テスト用のセットアップとクリーンアップを行うヘルパー関数
 func setupTest(t *testing.T) func() {
+	t.Helper()
+
 	// 元のロガーを保存
 	originalHandler := slog.Default().Handler()
 
