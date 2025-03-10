@@ -1,6 +1,0 @@
-## Build
-
-```bash
-go build -o tmcp main.go
-```
-
