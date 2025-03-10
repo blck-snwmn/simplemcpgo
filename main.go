@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
@@ -15,6 +16,9 @@ type MethodHandler interface {
 // グローバルなTalentStoreインスタンス
 var talentStore *TalentStore
 
+// グローバルなトランスポートインスタンス
+var activeTransport Transport
+
 // ハンドラーマップ
 var methodHandlers = map[string]MethodHandler{
 	"initialize":                &InitializeHandler{},
@@ -23,10 +27,20 @@ var methodHandlers = map[string]MethodHandler{
 	"tools/call":                &ToolCallHandler{},
 }
 
+// コマンドライン引数
+var (
+	transportMode = flag.String("mode", "stdio", "トランスポートモード: stdio または sse")
+	httpPort      = flag.Int("port", 8080, "SSEモード使用時のHTTPポート")
+	httpHost      = flag.String("host", "localhost", "SSEモード使用時のホスト名")
+)
+
 func main() {
+	// Parse command line flags
+	flag.Parse()
+
 	// Setup slog with file handler
 	setupLogger()
-	slog.Info("Starting server")
+	slog.Info("Starting server", "mode", *transportMode)
 
 	// TalentStoreの初期化
 	var err error
@@ -40,8 +54,48 @@ func main() {
 	methodHandlers["talent/find"] = NewTalentFindHandler(talentStore)
 	methodHandlers["unit/members"] = NewUnitMembersHandler(talentStore)
 
-	// メインループ
-	processRequests()
+	// トランスポートの初期化と起動
+	initializeTransport()
+}
+
+// トランスポートの初期化
+func initializeTransport() {
+	var err error
+
+	switch TransportType(*transportMode) {
+	case StdioTransportType:
+		// stdio トランスポートの初期化
+		slog.Info("Using stdio transport")
+		activeTransport = NewStdioTransport(os.Stdin, os.Stdout)
+
+		// メインループ処理
+		processRequests()
+
+	case SSETransportType:
+		// SSE トランスポートの初期化
+		serverAddr := fmt.Sprintf("%s:%d", *httpHost, *httpPort)
+		slog.Info("Using SSE transport", "address", serverAddr)
+
+		// SSEサーバーの起動
+		startSSEServer(serverAddr)
+
+	default:
+		slog.Error("Unknown transport mode", "mode", *transportMode)
+		os.Exit(1)
+	}
+
+	// トランスポートのクローズ
+	if activeTransport != nil {
+		if err = activeTransport.Close(); err != nil {
+			slog.Error("Failed to close transport", "error", err)
+		}
+	}
+}
+
+// SSEサーバーの起動
+func startSSEServer(serverAddr string) {
+	// RunSSEServer関数を呼び出す
+	RunSSEServer(serverAddr)
 }
 
 func setupLogger() {
@@ -57,16 +111,19 @@ func setupLogger() {
 }
 
 func processRequests() {
-	decoder := json.NewDecoder(os.Stdin)
-	encoder := json.NewEncoder(os.Stdout)
+	// トランスポートの初期化チェック
+	if activeTransport == nil {
+		slog.Error("Transport not initialized")
+		return
+	}
 
 	for {
 		slog.Info("Waiting for request")
 
 		// リクエストの読み取り
-		var req JSONRPCRequest
-		if err := decoder.Decode(&req); err != nil {
-			slog.Error("Failed to decode request", "error", err)
+		req, err := activeTransport.Receive()
+		if err != nil {
+			slog.Error("Failed to receive request", "error", err)
 			return
 		}
 		slog.Info("Received request", "request", req)
@@ -81,8 +138,8 @@ func processRequests() {
 		// レスポンス送信（レスポンスがある場合）
 		if response != (JSONRPCResponse{}) {
 			slog.Info("Sending response", "response", response)
-			if err := encoder.Encode(response); err != nil {
-				slog.Error("Failed to encode response", "error", err)
+			if err := activeTransport.Send(response); err != nil {
+				slog.Error("Failed to send response", "error", err)
 			}
 		}
 	}
