@@ -9,36 +9,36 @@ import (
 	"sync"
 )
 
-// Transport はMCPトランスポートを表すインターフェース
+// Transport is an interface representing MCP transport
 type Transport interface {
-	// Receive はJSONRPCリクエストを受信する
+	// Receive receives a JSONRPC request
 	Receive() (JSONRPCRequest, error)
 
-	// Send はJSONRPCレスポンスを送信する
+	// Send sends a JSONRPC response
 	Send(JSONRPCResponse) error
 
-	// Close はトランスポートを閉じる
+	// Close closes the transport
 	Close() error
 }
 
-// TransportType はトランスポートの種類を表す型
+// TransportType represents the type of transport
 type TransportType string
 
 const (
-	// StdioTransportType は標準入出力トランスポート
+	// StdioTransportType is standard input/output transport
 	StdioTransportType TransportType = "stdio"
 
-	// SSETransportType はServer-Sent Eventsトランスポート
+	// SSETransportType is Server-Sent Events transport
 	SSETransportType TransportType = "sse"
 )
 
-// StdioTransport は標準入出力を使用したトランスポート
+// StdioTransport is a transport using standard input/output
 type StdioTransport struct {
 	reader *json.Decoder
 	writer *json.Encoder
 }
 
-// NewStdioTransport は標準入出力トランスポートを作成する
+// NewStdioTransport creates a standard input/output transport
 func NewStdioTransport(reader io.Reader, writer io.Writer) *StdioTransport {
 	return &StdioTransport{
 		reader: json.NewDecoder(reader),
@@ -46,7 +46,7 @@ func NewStdioTransport(reader io.Reader, writer io.Writer) *StdioTransport {
 	}
 }
 
-// Receive はJSONRPCリクエストを標準入力から受信する
+// Receive receives a JSONRPC request from standard input
 func (t *StdioTransport) Receive() (JSONRPCRequest, error) {
 	var req JSONRPCRequest
 	err := t.reader.Decode(&req)
@@ -56,27 +56,27 @@ func (t *StdioTransport) Receive() (JSONRPCRequest, error) {
 	return req, nil
 }
 
-// Send はJSONRPCレスポンスを標準出力に送信する
+// Send sends a JSONRPC response to standard output
 func (t *StdioTransport) Send(res JSONRPCResponse) error {
 	return t.writer.Encode(res)
 }
 
-// Close は標準入出力トランスポートを閉じる（何もしない）
+// Close closes the standard input/output transport (does nothing)
 func (t *StdioTransport) Close() error {
 	return nil
 }
 
-// SSETransport はSSEを使用したトランスポート
+// SSETransport is a transport using SSE
 type SSETransport struct {
-	// クライアントセッション管理用マップ
+	// Map for client session management
 	clients    map[string]*SSEClient
 	clientsMux sync.RWMutex
 
-	// SSEトランスポート設定
+	// SSE transport configuration
 	serverAddr string
 }
 
-// SSEClient は単一のSSEクライアント接続を表す
+// SSEClient represents a single SSE client connection
 type SSEClient struct {
 	id            string
 	responseChans chan JSONRPCResponse
@@ -86,7 +86,7 @@ type SSEClient struct {
 	closedMux     sync.RWMutex
 }
 
-// NewSSETransport はSSEトランスポートを作成する
+// NewSSETransport creates an SSE transport
 func NewSSETransport(serverAddr string) *SSETransport {
 	return &SSETransport{
 		clients:    make(map[string]*SSEClient),
@@ -94,25 +94,25 @@ func NewSSETransport(serverAddr string) *SSETransport {
 	}
 }
 
-// Receive はJSONRPCリクエストを受信する
-// 注意: SSEトランスポートではHTTPハンドラーから呼び出すため、
-// このメソッドは常にエラーを返す
+// Receive receives a JSONRPC request
+// Note: In SSE transport, this is called from HTTP handlers,
+// so this method always returns an error
 func (t *SSETransport) Receive() (JSONRPCRequest, error) {
 	return JSONRPCRequest{}, errors.New("SSE transport does not support direct receive. Use HTTP handlers")
 }
 
-// Send はJSONRPCレスポンスを送信する
-// クライアントIDに基づいて適切なSSEクライアントにメッセージを送信する
+// Send sends a JSONRPC response
+// Sends a message to the appropriate SSE client based on client ID
 func (t *SSETransport) Send(res JSONRPCResponse) error {
-	// クライアントIDの取得（レスポンスをどのクライアントに送信するか）
-	// このメソッドはリクエスト処理時に呼ばれるため、現在アクティブなクライアントを特定する必要がある
-	// この実装では、最後にリクエストを送信したクライアントにレスポンスを送信する
+	// Get client ID (which client to send the response to)
+	// This method is called during request processing, so we need to identify the currently active client
+	// In this implementation, we send the response to the client that sent the last request
 
-	// クライアントの特定（現在は単一クライアントの場合のみ対応）
+	// Identify client (currently only supports single client)
 	var targetClient *SSEClient
 
 	t.clientsMux.RLock()
-	// クライアントが1つしかない場合は、そのクライアントにレスポンスを送信
+	// If there is only one client, send the response to that client
 	if len(t.clients) == 1 {
 		for _, client := range t.clients {
 			targetClient = client
@@ -122,12 +122,12 @@ func (t *SSETransport) Send(res JSONRPCResponse) error {
 	t.clientsMux.RUnlock()
 
 	if targetClient == nil {
-		// 複数クライアントがある場合や、クライアントが見つからない場合
-		// より洗練された実装では、リクエストとレスポンスの対応付けが必要
+		// If there are multiple clients or no client found
+		// A more sophisticated implementation would require mapping between requests and responses
 		return errors.New("no client found or multiple clients exist")
 	}
 
-	// クライアントが閉じられていないか確認
+	// Check if client is not closed
 	targetClient.closedMux.RLock()
 	closed := targetClient.closed
 	targetClient.closedMux.RUnlock()
@@ -136,7 +136,7 @@ func (t *SSETransport) Send(res JSONRPCResponse) error {
 		return errors.New("client connection closed")
 	}
 
-	// レスポンスの送信
+	// Send response
 	select {
 	case targetClient.responseChans <- res:
 		slog.Info("Response queued for client", "clientID", targetClient.id)
@@ -146,7 +146,7 @@ func (t *SSETransport) Send(res JSONRPCResponse) error {
 	}
 }
 
-// Close はSSEトランスポートを閉じる
+// Close closes the SSE transport
 func (t *SSETransport) Close() error {
 	t.clientsMux.Lock()
 	defer t.clientsMux.Unlock()
@@ -158,7 +158,7 @@ func (t *SSETransport) Close() error {
 		close(client.responseChans)
 	}
 
-	// クライアントマップをクリア
+	// Clear client map
 	t.clients = make(map[string]*SSEClient)
 
 	return nil

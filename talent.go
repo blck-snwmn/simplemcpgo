@@ -9,33 +9,33 @@ import (
 //go:embed data/*.json
 var talentFS embed.FS
 
-// Talent はタレント情報を表す
+// Talent represents talent information
 type Talent struct {
 	Name  string `json:"name"`
 	Group string `json:"group"`
 }
 
-// Unit はユニット情報を表す
+// Unit represents unit information
 type Unit struct {
 	Name    string   `json:"name"`
 	Members []string `json:"members"`
 }
 
-// TalentStore はタレントとユニットの情報を管理する
+// TalentStore manages talent and unit information
 type TalentStore struct {
 	Talents []Talent
 	Units   []Unit
 }
 
-// ErrTalentNotFound はタレントが見つからない場合のエラー
+// ErrTalentNotFound is the error when a talent is not found
 var ErrTalentNotFound = fmt.Errorf("talent not found")
 
-// ErrUnitNotFound はユニットが見つからない場合のエラー
+// ErrUnitNotFound is the error when a unit is not found
 var ErrUnitNotFound = fmt.Errorf("unit not found")
 
-// NewTalentStore は新しいTalentStoreを作成する
+// NewTalentStore creates a new TalentStore
 func NewTalentStore() (*TalentStore, error) {
-	// タレント情報の読み込み
+	// Load talent information
 	talentsData, err := talentFS.ReadFile("data/talents.json")
 	if err != nil {
 		return nil, fmt.Errorf("failed to read talents data: %w", err)
@@ -46,7 +46,7 @@ func NewTalentStore() (*TalentStore, error) {
 		return nil, fmt.Errorf("failed to unmarshal talents data: %w", err)
 	}
 
-	// ユニット情報の読み込み
+	// Load unit information
 	unitsData, err := talentFS.ReadFile("data/units.json")
 	if err != nil {
 		return nil, fmt.Errorf("failed to read units data: %w", err)
@@ -63,7 +63,7 @@ func NewTalentStore() (*TalentStore, error) {
 	}, nil
 }
 
-// FindTalentByName は名前からタレントを検索する
+// FindTalentByName searches for a talent by name
 func (s *TalentStore) FindTalentByName(name string) (*Talent, error) {
 	for _, talent := range s.Talents {
 		if talent.Name == name {
@@ -73,7 +73,7 @@ func (s *TalentStore) FindTalentByName(name string) (*Talent, error) {
 	return nil, fmt.Errorf("%w: %s", ErrTalentNotFound, name)
 }
 
-// FindTalentsByUnit はユニット名から所属タレントを検索する
+// FindTalentsByUnit searches for talents belonging to a unit by unit name
 func (s *TalentStore) FindTalentsByUnit(unitName string) ([]Talent, error) {
 	var unitMembers []string
 	for _, unit := range s.Units {

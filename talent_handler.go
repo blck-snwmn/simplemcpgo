@@ -7,24 +7,24 @@ import (
 	"log/slog"
 )
 
-// TalentFindHandler は名前からタレントを検索するハンドラー
+// TalentFindHandler is a handler for searching talents by name
 type TalentFindHandler struct {
 	store *TalentStore
 }
 
-// NewTalentFindHandler は新しいTalentFindHandlerを作成する
+// NewTalentFindHandler creates a new TalentFindHandler
 func NewTalentFindHandler(store *TalentStore) *TalentFindHandler {
 	return &TalentFindHandler{
 		store: store,
 	}
 }
 
-// TalentFindParams は talent/find メソッドのパラメータを表す
+// TalentFindParams represents parameters for the talent/find method
 type TalentFindParams struct {
 	Name string `json:"name"`
 }
 
-// Handle は talent/find メソッドを処理する
+// Handle processes the talent/find method
 func (h *TalentFindHandler) Handle(params json.RawMessage) (interface{}, error) {
 	var findParams TalentFindParams
 	if err := json.Unmarshal(params, &findParams); err != nil {
@@ -41,7 +41,7 @@ func (h *TalentFindHandler) Handle(params json.RawMessage) (interface{}, error) 
 				Content: []TextContent{
 					{
 						Typ:  "text",
-						Text: fmt.Sprintf("タレント「%s」は見つかりませんでした。", findParams.Name),
+						Text: fmt.Sprintf("Talent \"%s\" not found.", findParams.Name),
 					},
 				},
 			}, nil
@@ -50,7 +50,7 @@ func (h *TalentFindHandler) Handle(params json.RawMessage) (interface{}, error) 
 		return nil, err
 	}
 
-	result := fmt.Sprintf("タレント情報: 名前=%s, グループ=%s", talent.Name, talent.Group)
+	result := fmt.Sprintf("Talent information: Name=%s, Group=%s", talent.Name, talent.Group)
 	return ToolCallResponse{
 		Content: []TextContent{
 			{
@@ -61,24 +61,24 @@ func (h *TalentFindHandler) Handle(params json.RawMessage) (interface{}, error) 
 	}, nil
 }
 
-// UnitMembersHandler はユニット名から所属タレントを検索するハンドラー
+// UnitMembersHandler is a handler for searching talents by unit name
 type UnitMembersHandler struct {
 	store *TalentStore
 }
 
-// NewUnitMembersHandler は新しいUnitMembersHandlerを作成する
+// NewUnitMembersHandler creates a new UnitMembersHandler
 func NewUnitMembersHandler(store *TalentStore) *UnitMembersHandler {
 	return &UnitMembersHandler{
 		store: store,
 	}
 }
 
-// UnitMembersParams は unit/members メソッドのパラメータを表す
+// UnitMembersParams represents parameters for the unit/members method
 type UnitMembersParams struct {
 	UnitName string `json:"unit_name"`
 }
 
-// Handle は unit/members メソッドを処理する
+// Handle processes the unit/members method
 func (h *UnitMembersHandler) Handle(params json.RawMessage) (interface{}, error) {
 	var membersParams UnitMembersParams
 	if err := json.Unmarshal(params, &membersParams); err != nil {
@@ -95,7 +95,7 @@ func (h *UnitMembersHandler) Handle(params json.RawMessage) (interface{}, error)
 				Content: []TextContent{
 					{
 						Typ:  "text",
-						Text: fmt.Sprintf("ユニット「%s」は見つかりませんでした。", membersParams.UnitName),
+						Text: fmt.Sprintf("Unit \"%s\" not found.", membersParams.UnitName),
 					},
 				},
 			}, nil
@@ -109,16 +109,16 @@ func (h *UnitMembersHandler) Handle(params json.RawMessage) (interface{}, error)
 			Content: []TextContent{
 				{
 					Typ:  "text",
-					Text: fmt.Sprintf("ユニット「%s」に所属するタレントは見つかりませんでした。", membersParams.UnitName),
+					Text: fmt.Sprintf("No talents found in unit \"%s\".", membersParams.UnitName),
 				},
 			},
 		}, nil
 	}
 
 	var result string
-	result = fmt.Sprintf("ユニット「%s」の所属タレント:\n", membersParams.UnitName)
+	result = fmt.Sprintf("Talents in unit \"%s\":\n", membersParams.UnitName)
 	for i, talent := range talents {
-		result += fmt.Sprintf("%d. %s (グループ: %s)\n", i+1, talent.Name, talent.Group)
+		result += fmt.Sprintf("%d. %s (Group: %s)\n", i+1, talent.Name, talent.Group)
 	}
 
 	return ToolCallResponse{

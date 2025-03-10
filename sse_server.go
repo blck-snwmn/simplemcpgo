@@ -12,16 +12,16 @@ import (
 	"github.com/google/uuid"
 )
 
-// SSEServerConfig はSSEサーバーの設定
+// SSEServerConfig represents the SSE server configuration
 type SSEServerConfig struct {
-	Host         string        // サーバーのホスト名
-	Port         int           // サーバーのポート番号
-	ReadTimeout  time.Duration // リクエスト読み取りタイムアウト
-	WriteTimeout time.Duration // レスポンス書き込みタイムアウト
-	IdleTimeout  time.Duration // アイドルタイムアウト
+	Host         string        // Server hostname
+	Port         int           // Server port number
+	ReadTimeout  time.Duration // Request read timeout
+	WriteTimeout time.Duration // Response write timeout
+	IdleTimeout  time.Duration // Idle timeout
 }
 
-// DefaultSSEServerConfig はデフォルトのSSEサーバー設定を返す
+// DefaultSSEServerConfig returns the default SSE server configuration
 func DefaultSSEServerConfig() SSEServerConfig {
 	return SSEServerConfig{
 		Host:         "localhost",
@@ -32,7 +32,7 @@ func DefaultSSEServerConfig() SSEServerConfig {
 	}
 }
 
-// SSEServer はSSEサーバーを表す
+// SSEServer represents an SSE server
 type SSEServer struct {
 	config     SSEServerConfig
 	mux        *http.ServeMux
@@ -40,7 +40,7 @@ type SSEServer struct {
 	transport  *SSETransport
 }
 
-// NewSSEServer は新しいSSEサーバーを作成する
+// NewSSEServer creates a new SSE server
 func NewSSEServer(config SSEServerConfig) *SSEServer {
 	mux := http.NewServeMux()
 
@@ -59,59 +59,59 @@ func NewSSEServer(config SSEServerConfig) *SSEServer {
 		transport: NewSSETransport(serverAddr),
 	}
 
-	// ルートの設定
+	// Setup routes
 	server.setupRoutes()
 
 	return server
 }
 
-// setupRoutes はルートを設定する
+// setupRoutes configures the routes
 func (s *SSEServer) setupRoutes() {
-	// SSEエンドポイント
+	// SSE endpoint
 	s.mux.HandleFunc("/v1/sse", s.handleSSE)
 
-	// POSTエンドポイント用のルーター (動的に生成されるクライアントIDに対応)
+	// Router for POST endpoint (for dynamically generated client IDs)
 	s.mux.HandleFunc("/v1/client/", s.handleClientMessage)
 }
 
-// Start はサーバーを起動する
+// Start starts the server
 func (s *SSEServer) Start() error {
-	// グローバルなトランスポートとして設定
+	// Set as global transport
 	activeTransport = s.transport
 
 	slog.Info("Starting SSE server", "address", s.httpServer.Addr)
 	return s.httpServer.ListenAndServe()
 }
 
-// Stop はサーバーを停止する
+// Stop stops the server
 func (s *SSEServer) Stop() error {
 	slog.Info("Stopping SSE server")
 	return s.httpServer.Close()
 }
 
-// handleSSE はSSE接続を処理する
+// handleSSE handles SSE connections
 func (s *SSEServer) handleSSE(w http.ResponseWriter, r *http.Request) {
-	// HTTPフラッシャーのチェック
+	// Check HTTP flusher
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "Streaming unsupported", http.StatusInternalServerError)
 		return
 	}
 
-	// ヘッダー設定
+	// Set headers
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 
-	// クライアントIDの生成
+	// Generate client ID
 	clientID := uuid.New().String()
 	slog.Info("New SSE connection", "clientID", clientID)
 
-	// レスポンスチャネルの作成
+	// Create response channel
 	responseChans := make(chan JSONRPCResponse, 10)
 
-	// SSEクライアントの作成と登録
+	// Create and register SSE client
 	client := &SSEClient{
 		id:            clientID,
 		responseChans: responseChans,
@@ -120,12 +120,12 @@ func (s *SSEServer) handleSSE(w http.ResponseWriter, r *http.Request) {
 		closed:        false,
 	}
 
-	// クライアントの登録
+	// Register client
 	s.transport.clientsMux.Lock()
 	s.transport.clients[clientID] = client
 	s.transport.clientsMux.Unlock()
 
-	// クライアント切断時のクリーンアップ
+	// Cleanup when client disconnects
 	defer func() {
 		slog.Info("SSE connection closed", "clientID", clientID)
 		s.transport.clientsMux.Lock()
@@ -139,49 +139,49 @@ func (s *SSEServer) handleSSE(w http.ResponseWriter, r *http.Request) {
 		close(responseChans)
 	}()
 
-	// エンドポイントイベントの送信
+	// Send endpoint event
 	clientEndpoint := fmt.Sprintf("http://%s/v1/client/%s", s.transport.serverAddr, clientID)
 
-	// エンドポイントイベントの送信（単純なURL文字列を送信）
+	// Send endpoint event (simple URL string)
 	fmt.Fprintf(w, "event: endpoint\ndata: %s\r\n\r\n", clientEndpoint)
 	flusher.Flush()
 
-	// クライアントの接続が閉じるまでループ
+	// Loop until client connection closes
 	for {
 		select {
 		case <-r.Context().Done():
-			// クライアントが切断した
+			// Client disconnected
 			return
 
 		case response, ok := <-responseChans:
 			if !ok {
-				// チャネルが閉じられた
+				// Channel closed
 				return
 			}
 
-			// レスポンスのJSONエンコード
+			// JSON encode response
 			jsonData, err := json.Marshal(response)
 			if err != nil {
 				slog.Error("Failed to marshal response", "error", err)
 				continue
 			}
 
-			// SSEメッセージとして送信（改行コードを修正）
+			// Send as SSE message (with line break correction)
 			fmt.Fprintf(w, "event: message\ndata: %s\r\n\r\n", jsonData)
 			flusher.Flush()
 		}
 	}
 }
 
-// extractClientIDFromPath はURLパスからクライアントIDを抽出する
+// extractClientIDFromPath extracts the client ID from the URL path
 func extractClientIDFromPath(path string) string {
-	// /v1/client/{clientID} 形式のパスからクライアントIDを抽出
+	// Extract client ID from path format /v1/client/{clientID}
 	parts := strings.Split(path, "/")
 	if len(parts) < 4 {
 		return ""
 	}
 
-	// パスの形式を確認
+	// Check path format
 	if parts[1] != "v1" || parts[2] != "client" {
 		return ""
 	}
@@ -189,23 +189,23 @@ func extractClientIDFromPath(path string) string {
 	return parts[3]
 }
 
-// handleClientMessage はクライアントからのメッセージを処理する
+// handleClientMessage handles messages from clients
 func (s *SSEServer) handleClientMessage(w http.ResponseWriter, r *http.Request) {
 	slog.Info("Received client message")
-	// リクエストメソッドのチェック
+	// Check request method
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	// クライアントIDの取得
+	// Get client ID
 	clientID := extractClientIDFromPath(r.URL.Path)
 	if clientID == "" {
 		http.Error(w, "Invalid client ID", http.StatusBadRequest)
 		return
 	}
 
-	// クライアントの存在確認
+	// Verify client exists
 	s.transport.clientsMux.RLock()
 	client, exists := s.transport.clients[clientID]
 	s.transport.clientsMux.RUnlock()
@@ -215,28 +215,28 @@ func (s *SSEServer) handleClientMessage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// リクエストのデコード
+	// Decode request
 	var req JSONRPCRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request", http.StatusBadRequest)
 		return
 	}
 
-	// リクエストの処理
+	// Process request
 	slog.Info("Received client message", "clientID", clientID, "request", req)
 
-	// リクエスト処理（非同期）
+	// Process request (asynchronously)
 	go func() {
-		// レスポンスの処理
+		// Process response
 		response, err := handleRequest(req)
 		if err != nil {
 			slog.Error("Error handling request", "error", err)
 			response = createErrorResponse(req.ID, -32603, "Internal error", err.Error())
 		}
 
-		// レスポンスがある場合は送信
+		// Send if there is a response
 		if response != (JSONRPCResponse{}) {
-			// 送信前にクライアントが閉じられていないか確認
+			// Check if client is not closed before sending
 			client.closedMux.RLock()
 			closed := client.closed
 			client.closedMux.RUnlock()
@@ -252,28 +252,39 @@ func (s *SSEServer) handleClientMessage(w http.ResponseWriter, r *http.Request) 
 		}
 	}()
 
-	// クライアントへの即時応答
-	w.WriteHeader(http.StatusAccepted)
+	// Return OK status
+	w.WriteHeader(http.StatusOK)
 }
 
-// RunSSEServer はSSEサーバーを起動する
+// RunSSEServer runs an SSE server with the given address
 func RunSSEServer(serverAddr string) {
-	// アドレスからホストとポートを抽出
-	host := *httpHost
-	port := *httpPort
+	// Parse host and port from serverAddr
+	parts := strings.Split(serverAddr, ":")
+	if len(parts) != 2 {
+		slog.Error("Invalid server address format", "address", serverAddr)
+		os.Exit(1)
+	}
 
-	config := DefaultSSEServerConfig()
-	config.Host = host
-	config.Port = port
+	host := parts[0]
+	port := 8080
+	fmt.Sscanf(parts[1], "%d", &port)
 
+	// Create server configuration
+	config := SSEServerConfig{
+		Host:         host,
+		Port:         port,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 15 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
+
+	// Create and start SSE server
 	server := NewSSEServer(config)
+	slog.Info("Server created")
 
-	// SSEトランスポートをグローバル変数に設定
-	activeTransport = server.transport
-
-	// サーバー起動（このメソッドはブロッキング）
+	// Start server
 	if err := server.Start(); err != nil {
-		slog.Error("Failed to start SSE server", "error", err)
+		slog.Error("Failed to start server", "error", err)
 		os.Exit(1)
 	}
 }

@@ -1,40 +1,40 @@
 # Simple MCP Server
 
-MCPプロトコル（Model Context Protocol）の簡易サーバー実装です。標準入出力（stdio）とHTTP with SSE（Server-Sent Events）の両方のトランスポートモードをサポートしています。
+A simple server implementation of the MCP protocol (Model Context Protocol). It supports both standard input/output (stdio) and HTTP with SSE (Server-Sent Events) transport modes.
 
-## 使い方
+## Usage
 
-### ビルド
+### Build
 
 ```bash
 go build -o mcpserver .
 ```
 
-### 起動（stdioモード）
+### Launch (stdio mode)
 
 ```bash
 ./mcpserver -mode stdio
 ```
 
-### 起動（SSEモード）
+### Launch (SSE mode)
 
 ```bash
 ./mcpserver -mode sse -port 8080
 ```
 
-### コマンドラインオプション
+### Command Line Options
 
-- `-mode`: トランスポートモード（stdio または sse）。デフォルトは stdio
-- `-port`: SSEモード使用時のHTTPポート番号。デフォルトは 8080
-- `-host`: SSEモード使用時のホスト名。デフォルトは localhost
+- `-mode`: Transport mode (stdio or sse). Default is stdio
+- `-port`: HTTP port number when using SSE mode. Default is 8080
+- `-host`: Host name when using SSE mode. Default is localhost
 
-## SSEモードの接続方法
+## Connection Method in SSE Mode
 
-1. SSEエンドポイントに接続
+1. Connect to the SSE endpoint
    ```
    GET http://localhost:8080/v1/sse
    ```
 
-## ライセンス
+## License
 
 MIT 
