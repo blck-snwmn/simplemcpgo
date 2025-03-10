@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 )
@@ -33,7 +34,19 @@ func (h *TalentFindHandler) Handle(params json.RawMessage) (interface{}, error) 
 
 	talent, err := h.store.FindTalentByName(findParams.Name)
 	if err != nil {
-		slog.Error("Failed to find talent", "error", err)
+		slog.Error("Failed to find talent", "error", err, "name", findParams.Name)
+
+		if errors.Is(err, ErrTalentNotFound) {
+			return ToolCallResponse{
+				Content: []TextContent{
+					{
+						Typ:  "text",
+						Text: fmt.Sprintf("タレント「%s」は見つかりませんでした。", findParams.Name),
+					},
+				},
+			}, nil
+		}
+
 		return nil, err
 	}
 
@@ -75,8 +88,31 @@ func (h *UnitMembersHandler) Handle(params json.RawMessage) (interface{}, error)
 
 	talents, err := h.store.FindTalentsByUnit(membersParams.UnitName)
 	if err != nil {
-		slog.Error("Failed to find talents by unit", "error", err)
+		slog.Error("Failed to find talents by unit", "error", err, "unit_name", membersParams.UnitName)
+
+		if errors.Is(err, ErrUnitNotFound) {
+			return ToolCallResponse{
+				Content: []TextContent{
+					{
+						Typ:  "text",
+						Text: fmt.Sprintf("ユニット「%s」は見つかりませんでした。", membersParams.UnitName),
+					},
+				},
+			}, nil
+		}
+
 		return nil, err
+	}
+
+	if len(talents) == 0 {
+		return ToolCallResponse{
+			Content: []TextContent{
+				{
+					Typ:  "text",
+					Text: fmt.Sprintf("ユニット「%s」に所属するタレントは見つかりませんでした。", membersParams.UnitName),
+				},
+			},
+		}, nil
 	}
 
 	var result string

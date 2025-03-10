@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -277,6 +278,16 @@ func (h *ToolCallHandler) Handle(params json.RawMessage) (interface{}, error) {
 
 		talent, err := talentStore.FindTalentByName(talentName)
 		if err != nil {
+			if errors.Is(err, ErrTalentNotFound) {
+				return ToolCallResponse{
+					Content: []TextContent{
+						{
+							Typ:  "text",
+							Text: fmt.Sprintf("タレント「%s」は見つかりませんでした。", talentName),
+						},
+					},
+				}, nil
+			}
 			return nil, err
 		}
 
@@ -297,7 +308,28 @@ func (h *ToolCallHandler) Handle(params json.RawMessage) (interface{}, error) {
 
 		talents, err := talentStore.FindTalentsByUnit(unitName)
 		if err != nil {
+			if errors.Is(err, ErrUnitNotFound) {
+				return ToolCallResponse{
+					Content: []TextContent{
+						{
+							Typ:  "text",
+							Text: fmt.Sprintf("ユニット「%s」は見つかりませんでした。", unitName),
+						},
+					},
+				}, nil
+			}
 			return nil, err
+		}
+
+		if len(talents) == 0 {
+			return ToolCallResponse{
+				Content: []TextContent{
+					{
+						Typ:  "text",
+						Text: fmt.Sprintf("ユニット「%s」に所属するタレントは見つかりませんでした。", unitName),
+					},
+				},
+			}, nil
 		}
 
 		var result string

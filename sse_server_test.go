@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
 )
 
 // TestSSEServerConfig はSSEServerConfigのデフォルト値をテストする
@@ -165,4 +168,36 @@ func TestEndpointFormat(t *testing.T) {
 	if contentType != "text/event-stream" {
 		t.Errorf("Expected Content-Type 'text/event-stream', got %q", contentType)
 	}
+}
+
+// TestNonExistingTalentSSEMode は存在しないタレント名の検索時にInternal Server Errorが発生しないことを確認するテスト
+func TestNonExistingTalentSSEMode(t *testing.T) {
+	// 存在しないタレント検索リクエスト
+	req := JSONRPCRequest{
+		JSONRPC: "2.0",
+		ID:      1,
+		Method:  "tools/call",
+		Params: json.RawMessage(`{
+			"name": "talent_find",
+			"arguments": {
+				"name": "存在しないタレント"
+			}
+		}`),
+	}
+
+	// リクエスト処理
+	response, err := handleRequest(req)
+
+	// エラーがないことを確認
+	assert.NoError(t, err)
+	assert.NotNil(t, response)
+	assert.Nil(t, response.Error)
+	assert.NotNil(t, response.Result)
+
+	// レスポンスの内容を確認
+	result, ok := response.Result.(ToolCallResponse)
+	assert.True(t, ok, "Expected result to be ToolCallResponse")
+	assert.Len(t, result.Content, 1)
+	assert.Equal(t, "text", result.Content[0].Typ)
+	assert.Contains(t, result.Content[0].Text, "見つかりませんでした")
 }

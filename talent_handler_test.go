@@ -36,9 +36,14 @@ func TestTalentFindHandler_Handle(t *testing.T) {
 
 		params := json.RawMessage(`{"name": "存在しないタレント"}`)
 		result, err := handler.Handle(params)
-		assert.Error(t, err)
-		assert.Nil(t, result)
-		assert.Contains(t, err.Error(), "talent not found")
+		assert.NoError(t, err)
+
+		response, ok := result.(ToolCallResponse)
+		assert.True(t, ok, "Expected result to be ToolCallResponse, got %T", result)
+		require.Len(t, response.Content, 1)
+		assert.Equal(t, "text", response.Content[0].Typ)
+		assert.Contains(t, response.Content[0].Text, "見つかりませんでした")
+		assert.Contains(t, response.Content[0].Text, "存在しないタレント")
 	})
 
 	// テストケース3: 不正なJSON
@@ -81,9 +86,14 @@ func TestUnitMembersHandler_Handle(t *testing.T) {
 
 		params := json.RawMessage(`{"unit_name": "存在しないユニット"}`)
 		result, err := handler.Handle(params)
-		assert.Error(t, err)
-		assert.Nil(t, result)
-		assert.Contains(t, err.Error(), "unit not found")
+		assert.NoError(t, err)
+
+		response, ok := result.(ToolCallResponse)
+		assert.True(t, ok, "Expected result to be ToolCallResponse, got %T", result)
+		require.Len(t, response.Content, 1)
+		assert.Equal(t, "text", response.Content[0].Typ)
+		assert.Contains(t, response.Content[0].Text, "見つかりませんでした")
+		assert.Contains(t, response.Content[0].Text, "存在しないユニット")
 	})
 
 	// テストケース3: 不正なJSON

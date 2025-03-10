@@ -27,6 +27,12 @@ type TalentStore struct {
 	Units   []Unit
 }
 
+// ErrTalentNotFound はタレントが見つからない場合のエラー
+var ErrTalentNotFound = fmt.Errorf("talent not found")
+
+// ErrUnitNotFound はユニットが見つからない場合のエラー
+var ErrUnitNotFound = fmt.Errorf("unit not found")
+
 // NewTalentStore は新しいTalentStoreを作成する
 func NewTalentStore() (*TalentStore, error) {
 	// タレント情報の読み込み
@@ -64,28 +70,27 @@ func (s *TalentStore) FindTalentByName(name string) (*Talent, error) {
 			return &talent, nil
 		}
 	}
-	return nil, fmt.Errorf("talent not found: %s", name)
+	return nil, fmt.Errorf("%w: %s", ErrTalentNotFound, name)
 }
 
 // FindTalentsByUnit はユニット名から所属タレントを検索する
 func (s *TalentStore) FindTalentsByUnit(unitName string) ([]Talent, error) {
-	// ユニットの検索
-	var unit *Unit
-	for _, u := range s.Units {
-		if u.Name == unitName {
-			unit = &u
+	var unitMembers []string
+	for _, unit := range s.Units {
+		if unit.Name == unitName {
+			unitMembers = unit.Members
 			break
 		}
 	}
-	if unit == nil {
-		return nil, fmt.Errorf("unit not found: %s", unitName)
+
+	if unitMembers == nil {
+		return nil, fmt.Errorf("%w: %s", ErrUnitNotFound, unitName)
 	}
 
-	// ユニットに所属するタレントの検索
 	var talents []Talent
-	for _, memberName := range unit.Members {
-		for _, talent := range s.Talents {
-			if talent.Name == memberName {
+	for _, talent := range s.Talents {
+		for _, member := range unitMembers {
+			if talent.Name == member {
 				talents = append(talents, talent)
 				break
 			}
